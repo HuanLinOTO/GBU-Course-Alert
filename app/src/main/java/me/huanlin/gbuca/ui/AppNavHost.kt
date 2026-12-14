@@ -12,6 +12,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -117,7 +118,8 @@ private fun TabsScreen(
                     vm = vm,
                 )
                 1 -> WeekScreen(onOpenCourse = onOpenCourse, vm = vm)
-                2 -> SettingsScreen(
+                2 -> ExamScreen(vm = vm)
+                3 -> SettingsScreen(
                     reminderScheduler = reminderScheduler,
                     vm = vm,
                     onRerunOobe = onRerunOobe,
@@ -130,6 +132,7 @@ private fun TabsScreen(
 private val tabs = listOf(
     Tab(R.string.tab_today, Icons.Filled.DateRange),
     Tab(R.string.tab_week, Icons.AutoMirrored.Filled.List),
+    Tab(R.string.tab_exam, Icons.Filled.Edit),
     Tab(R.string.tab_settings, Icons.Filled.Settings),
 )
 

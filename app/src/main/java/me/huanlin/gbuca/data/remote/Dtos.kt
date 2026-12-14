@@ -70,6 +70,38 @@ data class XnxqByRqResponse(
     )
 }
 
+/**
+ * component/queryKsxxByXs 响应元素（考试信息，仅声明用到的字段）。
+ * 服务端返回 JSON 数组，且**不接受学期参数**：一次返回该生全部学期的考试，
+ * 学期由 [kshkid] 前缀（如 2026-2027-1-MATH103-04-…）判定。
+ */
+@Serializable
+data class KsxxItem(
+    @SerialName("KSHKID") val kshkid: String = "",
+    @SerialName("KCDM") val kcdm: String? = null,
+    @SerialName("KCMC") val kcmc: String = "",
+    @SerialName("KCMC_EN") val kcmcEn: String? = null,
+    /** 考试日期，yyyy-MM-dd。 */
+    @SerialName("KSRQ") val ksrq: String? = null,
+    /** 考试时间，HH:mm-HH:mm（可能缺失，如「见备注」）。 */
+    @SerialName("KSJTSJ") val ksjtsj: String? = null,
+    /** 考试阶段名称：期末考试 / 期中考试 … */
+    @SerialName("KSSJDMC") val kssjdmc: String? = null,
+    /** 周次（与教务页面「17周」一致）。 */
+    @SerialName("DJZ") val djz: Int? = null,
+    @SerialName("KSJC") val ksjc: Int? = null,
+    @SerialName("JSJC") val jsjc: Int? = null,
+    /** 星期中文，如「星期二」。 */
+    @SerialName("XQJMC") val xqjmc: String? = null,
+    /** 教学楼，如「教学楼」。 */
+    @SerialName("JXLMC") val jxlmc: String? = null,
+    /** 场地全称，如「B304 座位号：21号」。 */
+    @SerialName("JXCDMC") val jxcdmc: String? = null,
+    /** 场地代码 / 教室号，如「B304」。 */
+    @SerialName("CDDM") val cddm: String? = null,
+    @SerialName("XIAOQUBMC") val xiaoqubmc: String? = null,
+)
+
 /** 宽松解析：queryXnxq 响应结构未完全确认，按常见键名提取 [{xnxq, xn, xq, mc}]。 */
 object XnxqParser {
 

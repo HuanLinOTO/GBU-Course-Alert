@@ -42,9 +42,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.huanlin.gbuca.R
 import me.huanlin.gbuca.domain.logic.ScheduleLogic
+import me.huanlin.gbuca.domain.model.Exam
 import me.huanlin.gbuca.domain.model.Meeting
 import me.huanlin.gbuca.domain.time.TimeGrid
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /** 课程主题色（按 rwh 稳定取色）。 */
@@ -80,6 +82,7 @@ fun WeekScreen(onOpenCourse: (String, String?) -> Unit, vm: AppViewModel) {
         )
         WeekGrid(
             meetings = termData.meetings,
+            exams = termData.exams,
             week = week,
             semesterStartMonday = vm.semesterStartMonday,
             courseName = { termData.courseByRwh[it]?.name ?: "?" },
@@ -94,6 +97,7 @@ fun currentWeek(startMonday: LocalDate): Int =
 @Composable
 private fun WeekGrid(
     meetings: List<Meeting>,
+    exams: List<Exam>,
     week: Int,
     semesterStartMonday: LocalDate,
     courseName: (String) -> String,
@@ -105,8 +109,17 @@ private fun WeekGrid(
         meetings.filter { it.weekday == wd && week in it.weeks && it.startPeriod in 1..n }
             .sortedWith(compareBy({ it.startPeriod }, { it.endPeriod }))
     }
-    // 周末没课时不显示对应列
-    val visibleDays = (1..7).filter { it <= 5 || dayMeetings[it].orEmpty().isNotEmpty() }
+    // 本教学周的考试：按真实日期定位（与课程周次同锚点）
+    val dayExams = (1..7).associateWith { wd ->
+        exams.filter {
+            it.weekday == wd && it.hasTime && it.date != null &&
+                ScheduleLogic.weekOf(it.date, semesterStartMonday) == week
+        }
+    }
+    // 周末既没课也没考试时不显示对应列
+    val visibleDays = (1..7).filter {
+        it <= 5 || dayMeetings[it].orEmpty().isNotEmpty() || dayExams[it].orEmpty().isNotEmpty()
+    }
     val today = LocalDate.now()
     val isCurrentWeek = ScheduleLogic.weekOf(today, semesterStartMonday) == week
 
@@ -160,10 +173,11 @@ private fun WeekGrid(
                             }
                         }
                     }
-                    // 日列，平分剩余宽度（周末无课时隐藏）
+                    // 日列，平分剩余宽度（周末无课且无考试时隐藏）
                     visibleDays.forEach { wd ->
                         DayColumn(
                             meetings = dayMeetings[wd].orEmpty(),
+                            exams = dayExams[wd].orEmpty(),
                             isToday = isCurrentWeek && wd == today.dayOfWeek.value,
                             courseName = courseName,
                             onOpenCourse = onOpenCourse,
@@ -217,12 +231,20 @@ private fun WeekGrid(
     }
 }
 
-/** 重叠的课次分到不同竖道，互不重叠的共用同一道。按真实时间判断重叠。 */
-private fun assignLanes(list: List<Meeting>): List<List<Meeting>> {
-    val lanes = mutableListOf<MutableList<Meeting>>()
-    for (m in list.sortedWith(compareBy({ it.startTime }, { it.endTime }))) {
-        val lane = lanes.firstOrNull { l -> l.all { it.endTime <= m.startTime } }
-        if (lane != null) lane.add(m) else lanes.add(mutableListOf(m))
+/** 一天内的一个时间轴占位：课程课次或考试。 */
+private class Slot(
+    val start: LocalTime,
+    val end: LocalTime,
+    val meeting: Meeting? = null,
+    val exam: Exam? = null,
+)
+
+/** 重叠的占位分到不同竖道，互不重叠的共用同一道。按真实时间判断重叠。 */
+private fun assignLanes(list: List<Slot>): List<List<Slot>> {
+    val lanes = mutableListOf<MutableList<Slot>>()
+    for (s in list.sortedWith(compareBy({ it.start }, { it.end }))) {
+        val lane = lanes.firstOrNull { l -> l.all { it.end <= s.start } }
+        if (lane != null) lane.add(s) else lanes.add(mutableListOf(s))
     }
     return lanes
 }
@@ -230,6 +252,7 @@ private fun assignLanes(list: List<Meeting>): List<List<Meeting>> {
 @Composable
 private fun DayColumn(
     meetings: List<Meeting>,
+    exams: List<Exam>,
     isToday: Boolean,
     courseName: (String) -> String,
     onOpenCourse: (String, String?) -> Unit,
@@ -243,20 +266,30 @@ private fun DayColumn(
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)),
             )
         }
-        val lanes = assignLanes(meetings)
+        val slots = meetings.map { Slot(it.startTime, it.endTime, meeting = it) } +
+            exams.map { Slot(it.startTime!!, it.endTime!!, exam = it) }
+        val lanes = assignLanes(slots)
         val laneW = maxWidth / maxOf(1, lanes.size)
         lanes.forEachIndexed { li, lane ->
-            lane.forEach { m ->
-                MeetingChip(
-                    meeting = m,
-                    name = courseName(m.rwh),
-                    // 带上课次时段标识，详情页高亮这一条
-                    onClick = { onOpenCourse(m.rwh, m.slotKey) },
-                    modifier = Modifier
-                        .offset(x = laneW * li, y = meetingTopY(m) + 1.dp)
-                        .width(laneW - 2.dp)
-                        .height(meetingBottomY(m) - meetingTopY(m) - 2.dp),
-                )
+            lane.forEach { s ->
+                val m = s.meeting
+                val exam = s.exam
+                val top = timeToY(s.start)
+                val bottom = timeToY(s.end)
+                val chip = Modifier
+                    .offset(x = laneW * li, y = top + 1.dp)
+                    .width(laneW - 2.dp)
+                    .height((bottom - top - 2.dp).coerceAtLeast(18.dp))
+                when {
+                    m != null -> MeetingChip(
+                        meeting = m,
+                        name = courseName(m.rwh),
+                        // 带上课次时段标识，详情页高亮这一条
+                        onClick = { onOpenCourse(m.rwh, m.slotKey) },
+                        modifier = chip,
+                    )
+                    exam != null -> ExamChip(exam = exam, modifier = chip)
+                }
             }
         }
     }
@@ -308,15 +341,46 @@ private fun MeetingChip(
     }
 }
 
-/** 课块顶/底 y 坐标：优先按真实时间在节次网格中插值（压缩课块可越过节次线）；网格缺失时回退节次索引。 */
-private fun meetingTopY(m: Meeting): Dp {
-    val loc = TimeGrid.locate(m.startTime)
-    return if (loc != null) periodRowH * ((loc.first - 1) + loc.second)
-    else periodRowH * (m.startPeriod - 1)
+/** 考试块：实底色 + 文案「考试」，与半透明的课程块明显区分。 */
+@Composable
+private fun ExamChip(exam: Exam, modifier: Modifier = Modifier) {
+    val dark = isSystemInDarkTheme()
+    val bg = if (dark) Color(0xFF43201F) else Color(0xFFFFEBEE)
+    val fg = examAccentFor(dark)
+    val badge = stringResource(R.string.badge_exam)
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = bg),
+        shape = RoundedCornerShape(6.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 2.dp)) {
+            Text(
+                exam.courseName,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                buildString {
+                    append(badge)
+                    append(' ')
+                    // 列宽窄：分钟补零、小时不补零（「考试 9:00」），避免被截断
+                    exam.startTime?.let { append("${it.hour}:${it.minute.toString().padStart(2, '0')}") }
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
-private fun meetingBottomY(m: Meeting): Dp {
-    val loc = TimeGrid.locate(m.endTime)
-    return if (loc != null) periodRowH * ((loc.first - 1) + loc.second)
-    else periodRowH * m.endPeriod
+/** 时间 → 时间轴 y 坐标：按真实时间在节次网格中插值（压缩课块可越过节次线）。 */
+private fun timeToY(t: LocalTime): Dp {
+    val loc = TimeGrid.locate(t)
+    return if (loc != null) periodRowH * ((loc.first - 1) + loc.second) else 0.dp
 }

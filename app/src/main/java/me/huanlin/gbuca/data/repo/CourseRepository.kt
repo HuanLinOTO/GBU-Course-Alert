@@ -12,10 +12,12 @@ import me.huanlin.gbuca.data.local.CredentialStore
 import me.huanlin.gbuca.data.local.SettingsStore
 import me.huanlin.gbuca.data.local.room.AppDatabase
 import me.huanlin.gbuca.data.local.room.CourseEntity
+import me.huanlin.gbuca.data.local.room.ExamEntity
 import me.huanlin.gbuca.data.local.room.MeetingEntity
 import me.huanlin.gbuca.data.remote.GbuClient
 import me.huanlin.gbuca.data.remote.YxkcItem
 import me.huanlin.gbuca.domain.model.Course
+import me.huanlin.gbuca.domain.model.Exam
 import me.huanlin.gbuca.domain.model.Meeting
 import me.huanlin.gbuca.domain.model.TermData
 import me.huanlin.gbuca.domain.parser.ScheduleParser
@@ -37,10 +39,12 @@ class CourseRepository(
         combine(
             db.courseDao().observeByXnxq(xnxq),
             db.meetingDao().observeByXnxq(xnxq),
-        ) { courses, meetings ->
+            db.examDao().observeByXnxq(xnxq),
+        ) { courses, meetings, exams ->
             TermData(
                 courses = courses.map { it.toDomain() },
                 meetings = meetings.map { it.toDomain() },
+                exams = exams.map { it.toDomain() },
             )
         }
 
@@ -144,16 +148,38 @@ class CourseRepository(
             meetingEntities += parsed.meetings.map { it.toEntity(xnxq) }
         }
 
+        // 考试信息为附加数据：接口失败时保留旧数据，不影响课表同步（协程取消照常抛出）
+        val examEntities = try {
+            fetchExams(xnxq).map { it.toEntity(xnxq) }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            android.util.Log.w("CourseRepository", "考试信息同步失败：${t.javaClass.simpleName}")
+            null
+        }
+
         // 事务写入，避免中断时出现课程/课次不一致
         db.withTransaction {
             db.courseDao().deleteByXnxq(xnxq)
             db.meetingDao().deleteByXnxq(xnxq)
             db.courseDao().insertAll(courseEntities)
             db.meetingDao().insertAll(meetingEntities)
+            if (examEntities != null) {
+                db.examDao().deleteByXnxq(xnxq)
+                db.examDao().insertAll(examEntities)
+            }
         }
 
         settings.lastSyncAt = now
         return SyncResult(all.size, meetingEntities.size, unparsedAll)
+    }
+
+    /** 拉取考试信息（接口不分学期，按 KSHKID 前缀过滤到 [xnxq]）；会话过期重登一次重试。 */
+    private suspend fun fetchExams(xnxq: String): List<Exam> = try {
+        ExamMapper.parse(client.queryKsxxByXs(), xnxq)
+    } catch (e: GbuException.SessionExpired) {
+        loginWithStoredCredentials()
+        ExamMapper.parse(client.queryKsxxByXs(), xnxq)
     }
 
     suspend fun logout() {
@@ -187,6 +213,23 @@ class CourseRepository(
         rawText = rawText,
     )
 
+    private fun ExamEntity.toDomain() = Exam(
+        kshkId = kshkId,
+        xnxq = xnxq,
+        courseCode = courseCode,
+        courseName = courseName,
+        courseNameEn = courseNameEn,
+        stage = stage,
+        date = date?.let { LocalDate.parse(it) },
+        weekday = weekday,
+        startTime = startTime?.let { LocalTime.parse(it) },
+        endTime = endTime?.let { LocalTime.parse(it) },
+        weekNumber = weekNumber,
+        room = room,
+        seat = seat,
+        campus = campus,
+    )
+
     private fun YxkcItem.toEntity(xnxq: String, syncedAt: Long): CourseEntity {
         val parsed = ScheduleParser.parse(kcxx, rwh)
         return CourseEntity(
@@ -207,5 +250,15 @@ class CourseRepository(
         startTime = startTime.format(DateTimeFormatter.ofPattern("HH:mm")),
         endTime = endTime.format(DateTimeFormatter.ofPattern("HH:mm")),
         room = room, rawText = rawText,
+    )
+
+    private fun Exam.toEntity(xnxq: String) = ExamEntity(
+        kshkId = kshkId, xnxq = xnxq, courseCode = courseCode, courseName = courseName,
+        courseNameEn = courseNameEn, stage = stage,
+        date = date?.toString(),
+        weekday = weekday,
+        startTime = startTime?.format(DateTimeFormatter.ofPattern("HH:mm")),
+        endTime = endTime?.format(DateTimeFormatter.ofPattern("HH:mm")),
+        weekNumber = weekNumber, room = room, seat = seat, campus = campus,
     )
 }

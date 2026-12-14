@@ -42,6 +42,7 @@ class GbuCaApp : Application() {
         cookieJar = PersistentCookieJar(File(filesDir, "cookies.json"), { settings.jwxtHost }, { settings.iaaaHost })
         client = GbuClient(cookieJar) { Endpoints(settings.jwxtHost, settings.iaaaHost) }
         db = Room.databaseBuilder(this, AppDatabase::class.java, "gbuca.db")
+            .addMigrations(MIGRATION_1_2)
             .build()
         creds = CredentialStore(this)
         repo = CourseRepository(client, db, creds, settings)
@@ -53,5 +54,19 @@ class GbuCaApp : Application() {
     companion object {
         lateinit var instance: GbuCaApp
             private set
+
+        /** v1 → v2：新增考试表（课程与课次为缓存，不重建）。 */
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `exams` (" +
+                        "`kshkId` TEXT NOT NULL, `xnxq` TEXT NOT NULL, `courseCode` TEXT, " +
+                        "`courseName` TEXT NOT NULL, `courseNameEn` TEXT, `stage` TEXT, " +
+                        "`date` TEXT, `weekday` INTEGER, `startTime` TEXT, `endTime` TEXT, " +
+                        "`weekNumber` INTEGER, `room` TEXT, `seat` TEXT, `campus` TEXT, " +
+                        "PRIMARY KEY(`kshkId`))"
+                )
+            }
+        }
     }
 }

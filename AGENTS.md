@@ -24,6 +24,14 @@
 - `queryYxkc` **必须带学期参数**（`p_xn`/`p_xq`/`p_xnxq`），全空返回空列表不是报错；当前学期从 `/component/queryXnxq` 取（`sfdqxq=1`）
 - `kbjclist` 只含周一三五网格；`KSSJ/JSSJ` 为 UTC ISO 串，解析时 +8h
 
+### 考试信息（`/component/queryKsxxByXs`）
+
+- POST **空表单**，返回 JSON 数组（无考试时可能是空体 / `null`，都按空列表处理）
+- **不接受学期参数、不分页**：一次返回该生全部学期的考试；学期从 `KSHKID` 前缀判定（`2026-2027-1-MATH103-04-JZ-1-1-001-0` → `2026-20271`）
+- 关键字段：`KSRQ` 考试日期（yyyy-MM-dd）、`KSJTSJ` 时间段（`09:00-11:00`）、`DJZ` 周次（与教务页「17周」一致）、`KCDM/KCMC` 课程、`KSSJDMC` 阶段（期末考试/期中）、`JXLMC`+`CDDM` 地点（教学楼 B304）、`JXCDMC` 含座位号、`XIAOQUBMC` 校区
+- 映射与容错集中在 `data/repo/ExamMapper`（纯函数，可单测）；**考试按 `KSRQ` 日期 + 应用内的「第 1 周周一」定位周次**，与课程周次同锚点，不要用 `DJZ`（两套口径可能因未校准而错位）
+- 考试同步是附加链路：接口失败时保留旧考试数据，不影响课表同步
+
 ## 发布流程（GitHub Release，CI 自动化）
 
 发版 = 打 annotated tag 推送，CI（`.github/workflows/android-ci.yml`）自动构建/测试/签名校验并创建 Release。**发布说明的唯一载体是 tag message**，工作流不随版本改动：

@@ -89,6 +89,7 @@
     <string name="badge_next">下一节</string>
     <string name="badge_now">进行中</string>
     <string name="badge_lab">实验</string>
+    <string name="badge_exam">考试</string>
 
     <!-- 周课表 -->
     <string name="week_title">第 %1$d 周</string>
@@ -97,7 +98,14 @@
     <string name="week_next">下一周 ›</string>
     <string name="tab_today">今日</string>
     <string name="tab_week">课表</string>
+    <string name="tab_exam">考试</string>
     <string name="tab_settings">设置</string>
+
+    <!-- 考试 -->
+    <string name="exam_empty">当前学期暂无考试安排</string>
+    <string name="exam_time_tbd">时间待定</string>
+    <string name="exam_date_tbd">日期待定</string>
+    <string name="exam_seat">座位 %1$s</string>
 
     <!-- 课程详情 -->
     <string name="detail_title_fallback">课程详情</string>

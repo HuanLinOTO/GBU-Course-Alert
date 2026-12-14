@@ -164,6 +164,25 @@ class GbuClient(
         apiClient.newCall(req).execute().use { resp -> parseApiResponse(resp) { it } }
     }
 
+    /**
+     * component/queryKsxxByXs 考试信息。POST 空表单，返回 JSON 数组；
+     * 接口不接受学期参数也不分页，一次返回该生全部学期的考试（学期由 KSHKID 前缀判定）。
+     * 会话过期时抛 [GbuException.SessionExpired]。
+     */
+    suspend fun queryKsxxByXs(): List<KsxxItem> = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url("${endpoints.jwxtBase}/component/queryKsxxByXs")
+            .post(FormBody.Builder().build())
+            .build()
+        apiClient.newCall(req).execute().use { resp ->
+            parseApiResponse(resp) { body ->
+                // 无考试时服务端可能返回空体 / null，均视为空列表
+                if (body.isBlank() || body.trim() == "null") emptyList()
+                else json.decodeFromString<List<KsxxItem>>(body)
+            }
+        }
+    }
+
     /** 日期 → 学期周次。返回 (xn, xq, zc)；zc：未开学为 0，第 1 周 = 1。 */
     suspend fun queryXnxqZc(rq: java.time.LocalDate): Triple<String, String, Int>? = withContext(Dispatchers.IO) {
         val req = Request.Builder()

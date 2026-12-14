@@ -49,6 +49,24 @@ data class MeetingEntity(
     val rawText: String,
 )
 
+@Entity(tableName = "exams")
+data class ExamEntity(
+    @PrimaryKey val kshkId: String,
+    val xnxq: String,
+    val courseCode: String?,
+    val courseName: String,
+    val courseNameEn: String?,
+    val stage: String?,
+    val date: String?,      // yyyy-MM-dd，null = 日期待定
+    val weekday: Int?,
+    val startTime: String?, // HH:mm
+    val endTime: String?,
+    val weekNumber: Int?,
+    val room: String?,
+    val seat: String?,
+    val campus: String?,
+)
+
 @Dao
 interface CourseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -88,8 +106,28 @@ interface MeetingDao {
     suspend fun byXnxq(xnxq: String): List<MeetingEntity>
 }
 
-@Database(entities = [CourseEntity::class, MeetingEntity::class], version = 1, exportSchema = true)
+@Dao
+interface ExamDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(exams: List<ExamEntity>)
+
+    @Query("DELETE FROM exams WHERE xnxq = :xnxq")
+    suspend fun deleteByXnxq(xnxq: String)
+
+    @Query("SELECT * FROM exams WHERE xnxq = :xnxq ORDER BY date, startTime")
+    fun observeByXnxq(xnxq: String): Flow<List<ExamEntity>>
+
+    @Query("SELECT * FROM exams WHERE xnxq = :xnxq ORDER BY date, startTime")
+    suspend fun byXnxq(xnxq: String): List<ExamEntity>
+}
+
+@Database(
+    entities = [CourseEntity::class, MeetingEntity::class, ExamEntity::class],
+    version = 2,
+    exportSchema = true,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun courseDao(): CourseDao
     abstract fun meetingDao(): MeetingDao
+    abstract fun examDao(): ExamDao
 }
